@@ -15,23 +15,26 @@ def test_install_routers_and_examples_exist() -> None:
     cursor = ROUTERS / "cursor.mdc"
     claude = ROUTERS / "claude.md"
     grok = ROUTERS / "grok.md"
+    antigravity = ROUTERS / "antigravity.md"
     assert cursor.is_file()
     assert claude.is_file()
     assert grok.is_file()
+    assert antigravity.is_file()
+    assert "trigger: always_on" in antigravity.read_text(encoding="utf-8")
     assert (ROOT / "install" / "mcp.json.examples.md").is_file()
     assert (ROOT / "install" / "AGENTS.md").is_file()
     cursor_text = cursor.read_text(encoding="utf-8")
     claude_text = claude.read_text(encoding="utf-8")
     assert "alwaysApply: true" in cursor_text
     assert "paths:" not in claude_text
-    for path in (cursor, claude, grok):
+    for path in (cursor, claude, grok, antigravity):
         text = path.read_text(encoding="utf-8")
         for marker in PACK_MARKERS:
             assert marker not in text
 
 
 def test_routers_contain_rematerialize_and_do_not_delete() -> None:
-    for name in ("cursor.mdc", "claude.md", "grok.md"):
+    for name in ("cursor.mdc", "claude.md", "grok.md", "antigravity.md"):
         text = (ROUTERS / name).read_text(encoding="utf-8")
         assert "affects_projects" in text
         assert "start a new session" in text
@@ -44,7 +47,7 @@ def test_routers_contain_rematerialize_and_do_not_delete() -> None:
 
 
 def test_routers_mention_generated_skill_dirs() -> None:
-    for name in ("cursor.mdc", "claude.md", "grok.md"):
+    for name in ("cursor.mdc", "claude.md", "grok.md", "antigravity.md"):
         text = (ROUTERS / name).read_text(encoding="utf-8")
         assert ".grok/skills" in text
         assert ".claude/skills" in text
@@ -62,6 +65,7 @@ def test_routers_two_layer_bootstrap() -> None:
         "cursor.mdc": "platform/cursor",
         "claude.md": "platform/claude-code",
         "grok.md": "platform/grok-build",
+        "antigravity.md": "platform/antigravity",
     }
     for name, host_id in expected_host.items():
         text = (ROUTERS / name).read_text(encoding="utf-8")
