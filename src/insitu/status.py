@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from insitu.identity import GLOBAL_PROJECT, InvalidIdentity, validate_project_key
-from insitu.materialize import parse_header, plan_platforms
+from insitu.materialize import header_path, parse_header, plan_platforms
 from insitu.models import Vault
 from insitu.resolve import attributed_core_sources, resolve_protocol
 from insitu.store import load_vault
@@ -46,8 +46,8 @@ def _read_generated_protocol(work: Path, plan) -> dict:
     chosen: tuple[Path, dict] | None = None
     broken: Path | None = None
     writes = () if plan is None else plan.writes
-    for _name, rel, _fmt, _mode in writes:
-        dest = work / rel
+    for _name, rel, fmt, _mode in writes:
+        dest = work / header_path(rel, fmt)
         if not dest.is_file():
             continue
         try:
@@ -263,8 +263,8 @@ def project_status(
         )
     adapters: list[dict] = []
     if plan is not None:
-        for name, rel, _fmt, _mode in plan.writes:
-            dest = work / rel
+        for name, rel, fmt, _mode in plan.writes:
+            dest = work / header_path(rel, fmt)
             adapters.append(
                 {
                     "surface": name,

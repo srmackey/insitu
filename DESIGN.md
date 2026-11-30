@@ -1,6 +1,6 @@
 # Insitu
 
-**Version 0.28**
+**Version 0.29**
 
 Insitu is a portable MCP server for **situated identity**: who you are *here*. This document explains the system as it currently stands. What changed between versions is in `CHANGELOG.md`.
 
@@ -448,16 +448,35 @@ When `platforms.yaml` is absent, or `INSITU_ROOT` is unset, the result is `platf
 
 `materialize` renders the composed protocol in memory and writes that text into each host adapter the plan can apply. There is no separate canon file. A leftover `PROTOCOL.md` is removed, and the result names that path on `protocol_removed`. The adapters are what a host loads.
 
-Each adapter is a full copy of the composed core plus a generated header and the on-demand index. A full body is written on every adapter, so a host does not depend on import expansion.
+Each adapter is a full copy of the composed core plus a generated header and the on-demand index. A full body is written on every adapter, so a host does not depend on import expansion. A `trigger-rules` adapter splits that copy across files, below.
 
-The path and the format come from the stored definition. `format: markdown` is the protocol body. `format: mdc` is YAML frontmatter (`alwaysApply: true` and a short description) and then the body, which is what Cursor loads. A format this call does not know is `unapplied`, not a guess.
+The path and the format come from the stored definition. `format: markdown` is the protocol body. `format: mdc` is YAML frontmatter (`alwaysApply: true` and a short description) and then the body, which is what Cursor loads. `format: trigger-rules` names a folder, not a file. A format this call does not know is `unapplied`, not a guess.
 
-Two formats this environment already stores:
+The formats:
 
 | Format | What is written |
 |--------|-----------------|
 | `markdown` | The protocol body. Used for `.grok/rules/insitu-protocol.md`, `.claude/rules/insitu-protocol.md`, and the default `AGENTS.md`. A Claude rule has no `paths` frontmatter, because a `paths` field would make it on-demand. |
 | `mdc` | Frontmatter, then the body. Used for `.cursor/rules/insitu-protocol.mdc`. A plain `.md` in that folder is ignored by Cursor. |
+| `trigger-rules` | A folder of rule files, each opening with `trigger: always_on` or `trigger: model_decision`. Used for a host that cuts a single rule file short and lists description-only rules for the model to open. |
+
+**The split folder.** `insitu-protocol.md` holds the generated header and the on-demand index, and is always on. Each composed article gets its own file, `insitu.<id with dots for slashes>.md`, with a one-line stamp after the frontmatter and then the article. No file carries the whole core, so a per-file cut never lands inside it.
+
+Which articles are always on is the entry's `always_on` list. Without one, every article is. With one, an article not on it is written as `model_decision` with its description, which is what the model reads to decide whether to open it. An article with no description stays always on. An id on the list that this map does not compose is named on `always_on_unknown`.
+
+The entry may also state `file_cap` and `budget` in bytes, which are host measurements the environment holds. `materialize` does not trim to them. It reports: the result's `rules` names each folder with the always-on and model-decision counts, the always-on bytes on disk, and the size of this checkout's `AGENTS.md`, which such a host counts in the same budget. With a budget it adds `over_budget`. With a cap it names any file over it on `over_file_cap`.
+
+```yaml
+instructions:
+  - scope: project
+    path: .agents/rules
+    format: trigger-rules
+    always_on: [interaction/summary-first]
+    file_cap: 24000
+    budget: 60000
+```
+
+Cleanup in that folder is stamp-scoped, like skills. A file with an Insitu name and the stamp that this call did not write is removed and named on `removed`. Every other file there is left alone. `project_status` reads the header from `insitu-protocol.md`.
 
 **The on-demand index rides with the core.** §9 puts an index of the on-demand set on the resolved protocol, and the generated files carry it too, as a leading `# On demand` section: id, estimated cost, and description, and no bodies. The distinction matters because a tool result is not what a session holds. The host loads the generated file, so an index that reached only `resolve_protocol` would leave an on-demand article associated with a chair and unreachable from inside it, since knowing when the work calls for one requires knowing the set exists. A chair whose on-demand list is empty gets no section rather than an empty heading.
 

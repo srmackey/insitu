@@ -6,6 +6,13 @@ Insitu is pre-1.0. A minor bump may break callers, and breaking changes are call
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-11-29
+
+### Added
+
+- Host router `install/routers/antigravity.md`. A rule in this host's user rules directory needs `trigger: always_on` or it does not load. The router points the project adapter at a `trigger-rules` folder, because this host cuts a rule at 24 KB.
+- `materialize` writes `format: trigger-rules`: a folder with one rule file per composed article and an always-on index, for a host that cuts a single rule file short. The entry's `always_on` list picks what is always on; the rest are written for the model to open by description. `file_cap` and `budget` on the entry are reported against on the result's `rules`, not enforced.
+
 ## [0.28.0] - 2026-11-27
 
 ### Changed
