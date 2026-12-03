@@ -26,8 +26,11 @@ from insitu.identity import (
     validate_role_id,
     validate_skill_id,
     validate_article_id,
+    validate_pack_id,
+    validate_pack_version,
 )
-from insitu.resolve import iter_composed_skills
+from insitu.models import ImportRecord, Role
+from insitu.resolve import iter_composed_skills, role_import_packs
 from insitu.size import size_fields
 from insitu.store import files_written, load_vault, read_frontmatter
 
@@ -932,6 +935,39 @@ def delete_project(
     return result
 
 
+def _role_imports(vault, rid: str, imports: list | None) -> list[ImportRecord] | dict:
+    """Parse and check a role `imports:` list: each pack and version on the shelf."""
+    records: list[ImportRecord] = []
+    for item in imports or []:
+        if not isinstance(item, dict) or not item.get("pack") or not item.get("version"):
+            return {
+                "ok": False,
+                "error": "invalid_import",
+                "value": item,
+                "reason": "each import is {pack, version}",
+            }
+        try:
+            pack = validate_pack_id(str(item["pack"]))
+            version = validate_pack_version(str(item["version"]))
+        except InvalidIdentity as exc:
+            return _identity_error(str(item), exc)
+        if any(record.pack == pack for record in records):
+            return {"ok": False, "error": "duplicate_import", "role": rid, "pack": pack}
+        records.append(ImportRecord(pack=pack, version=version))
+    probe = Role(id=rid, path=Path(), name=None, description=None, core=[], on_demand=[], imports=records)
+    packs = role_import_packs(vault, probe)
+    if isinstance(packs, dict):
+        return packs
+    return records
+
+
+def _role_member_known(vault, packs, member_id: str, kind: str) -> bool:
+    """A role may name a native member, or one its imported packs carry."""
+    if kind == "skill":
+        return member_id in vault.skills or any(member_id in p.skills for p in packs)
+    return member_id in vault.articles or any(member_id in p.articles for p in packs)
+
+
 def create_role(
     vault_or_root: Path | str,
     role_id: str,
@@ -941,6 +977,7 @@ def create_role(
     core: list[str] | None = None,
     on_demand: list[str] | None = None,
     skills: list[str] | None = None,
+    imports: list[dict] | None = None,
     why: str | None = None,
 ) -> dict:
     try:
@@ -954,19 +991,24 @@ def create_role(
     core_ids = _as_list(core)
     on_demand_ids = _as_list(on_demand)
     skill_ids = _as_list(skills)
+    import_records = _role_imports(vault, rid, imports)
+    if isinstance(import_records, dict):
+        return import_records
+    probe = Role(id=rid, path=Path(), name=None, description=None, core=[], on_demand=[], imports=import_records)
+    packs = role_import_packs(vault, probe)
     for sid in core_ids + on_demand_ids:
         try:
             validated = validate_article_id(sid)
         except InvalidIdentity as exc:
             return _identity_error(sid, exc)
-        if validated not in vault.articles:
+        if not _role_member_known(vault, packs, validated, "article"):
             return {"ok": False, "error": "missing_article", "id": validated}
     for sid in skill_ids:
         try:
             validated = validate_skill_id(sid)
         except InvalidIdentity as exc:
             return _identity_error(sid, exc)
-        if validated not in vault.skills:
+        if not _role_member_known(vault, packs, validated, "skill"):
             return {"ok": False, "error": "missing_skill", "id": validated}
     data: dict[str, Any] = {}
     if name is not None:
@@ -977,6 +1019,8 @@ def create_role(
     data["on_demand"] = on_demand_ids
     if skill_ids:
         data["skills"] = skill_ids
+    if import_records:
+        data["imports"] = [record.as_dict() for record in import_records]
     path = _write_role_file(vault_root, rid, data)
     paths = [path]
     reviewed = files_written(vault_root, paths)
@@ -988,6 +1032,7 @@ def create_role(
         "core": core_ids,
         "on_demand": on_demand_ids,
         "skills": skill_ids,
+        "imports": [record.as_dict() for record in import_records],
         "affects_projects": [],
         "written": True,
     }
@@ -1020,6 +1065,7 @@ def _role_membership_plan(
     remove_on_demand: list[str],
     add_skills: list[str],
     remove_skills: list[str],
+    imports: list[dict] | None = None,
 ) -> dict:
     touched = list(
         dict.fromkeys(add_core + remove_core + add_on_demand + remove_on_demand)
@@ -1062,6 +1108,7 @@ def _role_membership_plan(
             "add_skills": list(add_skills),
             "remove_skills": list(remove_skills),
             "projects": list(projects),
+            **({"imports": list(imports)} if imports is not None else {}),
         },
         "affects_projects": list(projects),
     }
@@ -1079,6 +1126,7 @@ def update_role(
     remove_on_demand: list[str] | None = None,
     add_skills: list[str] | None = None,
     remove_skills: list[str] | None = None,
+    imports: list[dict] | None = None,
     confirm: bool = False,
     expected: dict | None = None,
     why: str | None = None,
@@ -1101,6 +1149,7 @@ def update_role(
             remove_on_demand,
             add_skills,
             remove_skills,
+            imports,
         )
     )
     if not membership:
@@ -1136,12 +1185,22 @@ def update_role(
     remove_on_demand_ids = _as_list(remove_on_demand)
     add_skill_ids = _as_list(add_skills)
     remove_skill_ids = _as_list(remove_skills)
+    if imports is not None:
+        import_records = _role_imports(vault, rid, imports)
+        if isinstance(import_records, dict):
+            return import_records
+    else:
+        import_records = list(role.imports)
+    probe = Role(id=rid, path=Path(), name=None, description=None, core=[], on_demand=[], imports=import_records)
+    packs = role_import_packs(vault, probe)
+    if isinstance(packs, dict):
+        return packs
     for sid in add_core_ids + add_on_demand_ids:
         try:
             validated = validate_article_id(sid)
         except InvalidIdentity as exc:
             return _identity_error(sid, exc)
-        if validated not in vault.articles:
+        if not _role_member_known(vault, packs, validated, "article"):
             return {"ok": False, "error": "missing_article", "id": validated}
     for sid in remove_core_ids + remove_on_demand_ids:
         try:
@@ -1153,8 +1212,19 @@ def update_role(
             validated = validate_skill_id(sid)
         except InvalidIdentity as exc:
             return _identity_error(sid, exc)
-        if validated not in vault.skills:
+        if not _role_member_known(vault, packs, validated, "skill"):
             return {"ok": False, "error": "missing_skill", "id": validated}
+    if imports is not None:
+        # Dropping a pack must not strand a member that only it carried.
+        kept_core = [i for i in list(role.core) + add_core_ids if i not in set(remove_core_ids)]
+        kept_od = [i for i in list(role.on_demand) + add_on_demand_ids if i not in set(remove_on_demand_ids)]
+        for sid in kept_core + kept_od:
+            if not _role_member_known(vault, packs, sid, "article"):
+                return {"ok": False, "error": "missing_article", "id": sid, "role": rid}
+        kept_skills = [i for i in list(role.skills) + add_skill_ids if i not in set(remove_skill_ids)]
+        for sid in kept_skills:
+            if not _role_member_known(vault, packs, sid, "skill"):
+                return {"ok": False, "error": "missing_skill", "id": sid, "role": rid}
     for sid in remove_skill_ids:
         try:
             validate_skill_id(sid)
@@ -1170,6 +1240,7 @@ def update_role(
         remove_on_demand=remove_on_demand_ids,
         add_skills=add_skill_ids,
         remove_skills=remove_skill_ids,
+        imports=[record.as_dict() for record in import_records] if imports is not None else None,
     )
     gated = _preview_gate(confirm, expected, plan)
     if gated is not None:
@@ -1198,6 +1269,11 @@ def update_role(
         data["skills"] = skills
     else:
         data.pop("skills", None)
+    if imports is not None:
+        if import_records:
+            data["imports"] = [record.as_dict() for record in import_records]
+        else:
+            data.pop("imports", None)
     if name is not None:
         data["name"] = name
     if description is not None:

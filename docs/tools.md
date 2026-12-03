@@ -33,7 +33,7 @@ Create refuses when the object already exists, so a repeat is not a no-op. Delet
 | `get_pack` | Read | One pack id: versions on disk, members, and which maps pin it. |
 | `create_article` | Create | Create an article and append a why-log entry. Does not link it to a project. Returns the files written. Authoring is open to any chair. |
 | `create_skill` | Create | Create skills/<id>/SKILL.md. Does not auto-link. Optional why writes provenance/skills/<id>.md. |
-| `create_role` | Create | Create a role file. The new role is on no project, so authoring is open to any chair. Optional why writes a provenance entry. |
+| `create_role` | Create | Create a role file. The new role is on no project, so authoring is open to any chair. imports is [{pack, version}]: a member with no native copy resolves from the first of those shelf packs that carries it. Optional why writes a provenance entry. |
 | `create_project` | Create | Create a project map and optional notes. Creating _global when missing is allowed. |
 | `validate` | Write | Vault health check. Read-only unless fix=true. Issues fail ok; findings do not. Fixes report the files they wrote and never consume findings. A fix rewrites shared vault files, so it needs admin unless this chair is the only map. |
 | `update_article` | Write | Update an article, append a why-log entry, and return where_used. Prefer old_string/new_string for a surgical body edit (exactly one match); content replaces the whole body. |
@@ -42,7 +42,7 @@ Create refuses when the object already exists, so a repeat is not a no-op. Delet
 | `update_skill` | Write | Update SKILL.md frontmatter and/or body. Surfaces where_used and affects_projects. |
 | `link_article` | Write | Add an article to a project's core or on-demand list. Does not edit role files. Refused when a class forbids the article, or when it conflicts with one this project already composes. |
 | `unlink_article` | Write | Remove an article from a project's map. Does not edit role files. |
-| `update_role` | Write | Update a role. Name/description write now. Member add/remove is preview unless confirm=true with the preview's expected. A role reaches every map that carries it, so this needs admin once another map does. |
+| `update_role` | Write | Update a role. Name/description write now. Member add/remove, and imports (replaces the role's [{pack, version}] list, [] clears), are preview unless confirm=true with the preview's expected. A role reaches every map that carries it, so this needs admin once another map does. |
 | `update_project` | Write | Incrementally update a project map. Attach/detach role writes immediately and reports members, weight, and affects_projects. |
 | `grant` | Write | Admin only: set the classes a project holds. One name or a list; the set replaces what was there. Rights are the union. |
 | `revoke` | Write | Admin only: drop a project back to the default class. Cannot revoke the last admin. |

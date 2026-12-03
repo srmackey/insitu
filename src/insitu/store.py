@@ -303,6 +303,10 @@ def role_from_raw(role_id: str, path: Path, raw: Any) -> Role:
         on_demand=load_on_demand_list(raw),
         skills=_as_str_list(raw.get("skills")),
         raw=dict(raw),
+        imports=[
+            ImportRecord(pack=record.pack, version=record.version)
+            for record in load_import_records(raw)
+        ],
     )
 
 

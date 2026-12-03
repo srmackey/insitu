@@ -186,6 +186,20 @@ skills:                           # optional; omit when empty
 - A role must not list another role. No nesting.
 - Unknown extra fields are ignored on load, though `validate` may warn.
 
+**Members from the shelf.** A role may carry `imports:`, a list of `{pack, version}` records in the same shape a map uses, with `latest` floating the same way. A member with no native copy resolves from the first listed pack that carries it, for articles and skills alike. A member with a native copy resolves natively, and when an imported pack also carries it, `resolve_protocol` returns it under `shadowed` and `validate` reports it as `shadowed_role_member`. That is how an article written in this vault moves into a pack: the role imports the pack, the native copy is deleted, and every map wearing the role composes the same id from the shelf without a map edit.
+
+```yaml
+# roles/clerk.yaml
+core:
+  - methodology/clerk-inbox       # native
+  - methodology/close-of-day      # carried by ledger-kit
+imports:
+  - pack: ledger-kit
+    version: "0.4.0"
+```
+
+A pack version a role imports counts as cited. Seeding a newer version does not drop it, `list_packs` names the maps wearing the role, and `remove_pack` refuses with `pack_cited_by_role` until the role stops importing it. A role import naming a version that is not on the shelf is the same structured miss a map's import gets.
+
 **Membership has one home.** An article does not declare its roles. Membership is a fact about the role file, and an article belongs to it the way a song belongs to a playlist: the playlist knows. Article frontmatter cannot be the membership source, because injection order must be explicit and stable, and because a frontmatter tag would silently enlarge every protocol carrying that article. `get_role` answers membership from the file that owns it. A stale `roles:` key left in an article by an older vault is ignored on load, never read, and never rewritten.
 
 **Project includes.** `map.yaml` `roles:` is an ordered list of role ids. A project may also list articles directly in `core` / `on_demand`, and skills directly in `skills:`. First occurrence wins when the same article or skill appears in a role and again on the map.

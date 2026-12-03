@@ -40,6 +40,9 @@ class Role:
     on_demand: list[str]
     skills: list[str] = field(default_factory=list)
     raw: dict[str, Any] = field(default_factory=dict)
+    # Packs a member with no native copy resolves from, in order. Only pack and
+    # version count here: the role's own lists say which members it takes.
+    imports: list["ImportRecord"] = field(default_factory=list)
 
 
 @dataclass

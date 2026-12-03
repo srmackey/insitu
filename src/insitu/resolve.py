@@ -15,7 +15,7 @@ from insitu.identity import (
     validate_article_id,
 )
 from insitu.library import concrete_version, newer_than_pin, record_member_ids, sync_latest
-from insitu.models import ImportRecord, PackVersion, Project, Skill, Article, Vault
+from insitu.models import ImportRecord, PackVersion, Project, Role, Skill, Article, Vault
 from insitu.operators import load_operators
 from insitu.provisions import conflicts_within, resolve_article
 from insitu.size import size_fields, total_size
@@ -173,6 +173,123 @@ def _lookup_article(
     return article
 
 
+def role_import_packs(vault: Vault, role: Role) -> list[PackVersion] | dict:
+    """The shelf packs a role's `imports:` names, in the order listed."""
+    packs: list[PackVersion] = []
+    for record in role.imports:
+        resolved = concrete_version(vault, record)
+        if isinstance(resolved, dict):
+            return {**resolved, "role": role.id}
+        pack = vault.library.get(record.pack, {}).get(resolved)
+        if pack is None:
+            return {
+                "ok": False,
+                "error": "broken_pin",
+                "role": role.id,
+                "pack": record.pack,
+                "version": resolved,
+            }
+        packs.append(pack)
+    return packs
+
+
+def _role_ids_in_play(vault: Vault, proj: Project) -> list[str]:
+    """This map's roles, plus `_global`'s when the map includes global."""
+    ids: list[str] = []
+    include_global = False if proj.key == GLOBAL_PROJECT else proj.include_global
+    if include_global and GLOBAL_PROJECT in vault.projects:
+        ids.extend(vault.projects[GLOBAL_PROJECT].roles)
+    ids.extend(proj.roles)
+    return ids
+
+
+def _roles_in_play(vault: Vault, role_ids: list[str]) -> list[Role]:
+    roles: list[Role] = []
+    seen: set[str] = set()
+    for raw_id in role_ids:
+        role = vault.roles.get(raw_id)
+        if role is None or role.id in seen:
+            continue
+        seen.add(role.id)
+        roles.append(role)
+    return roles
+
+
+def role_shelf(vault: Vault, role_ids: list[str]) -> dict:
+    """What the named roles take from the shelf instead of from native.
+
+    A role member with a native copy resolves natively, as it always has. A
+    member with none resolves from the first pack in that role's `imports:`
+    that carries it. That is what lets an article graduate into a pack and
+    lose its native copy without breaking every chair that wears the role.
+
+    Returns `{"articles": {id: Article}, "skills": {id: Skill}, "shadowed":
+    [...]}`, or an error dict. `shadowed` names native copies that a role's
+    imported pack also carries: native wins, and the duplicate is the drift
+    that a graduated article left behind.
+    """
+    articles: dict[str, Article] = {}
+    skills: dict[str, Skill] = {}
+    shadowed: list[dict] = []
+    for role in _roles_in_play(vault, role_ids):
+        if not role.imports:
+            continue
+        packs = role_import_packs(vault, role)
+        if isinstance(packs, dict):
+            return packs
+        for raw_id in first_wins(list(role.core), list(role.on_demand)):
+            try:
+                article_id = validate_article_id(raw_id)
+            except InvalidIdentity:
+                continue
+            holder = next((p for p in packs if article_id in p.articles), None)
+            if holder is None:
+                continue
+            if article_id in vault.articles:
+                shadowed.append(
+                    {
+                        "id": article_id,
+                        "kind": "article",
+                        "role": role.id,
+                        "pack": holder.pack_id,
+                        "version": holder.version,
+                    }
+                )
+            elif article_id not in articles:
+                articles[article_id] = holder.articles[article_id]
+        for raw_id in role.skills:
+            try:
+                skill_id = validate_skill_id(raw_id)
+            except InvalidIdentity:
+                continue
+            holder = next((p for p in packs if skill_id in p.skills), None)
+            if holder is None:
+                continue
+            if skill_id in vault.skills:
+                shadowed.append(
+                    {
+                        "id": skill_id,
+                        "kind": "skill",
+                        "role": role.id,
+                        "pack": holder.pack_id,
+                        "version": holder.version,
+                    }
+                )
+            elif skill_id not in skills:
+                skills[skill_id] = holder.skills[skill_id]
+    return {"articles": articles, "skills": skills, "shadowed": shadowed}
+
+
+def _lookup_role_member(vault: Vault, raw_id: str, shelf: dict) -> dict | Article:
+    """Native first, then what a role imports. Anything else is not a role's."""
+    found = _lookup_article(vault, raw_id)
+    if isinstance(found, dict) and found.get("error") == "missing_article":
+        from_shelf = shelf["articles"].get(found["id"])
+        if from_shelf is not None:
+            return from_shelf
+    return found
+
+
 def expand_import_groups(
     vault: Vault, records: list[ImportRecord], field: str
 ) -> list[tuple[list[str], PackVersion]] | dict:
@@ -269,6 +386,9 @@ def iter_composed_skills(vault: Vault, proj: Project) -> list[Skill] | dict:
     role_ids = expand_role_field(vault, proj.roles, "skills")
     if isinstance(role_ids, dict):
         return role_ids
+    shelf = role_shelf(vault, list(proj.roles))
+    if "error" in shelf:
+        return shelf
     for raw_id in role_ids:
         try:
             skill_id = validate_skill_id(raw_id)
@@ -276,7 +396,7 @@ def iter_composed_skills(vault: Vault, proj: Project) -> list[Skill] | dict:
             return _identity_error(raw_id, exc)
         if skill_id in seen:
             continue
-        skill = vault.skills.get(skill_id)
+        skill = vault.skills.get(skill_id) or shelf["skills"].get(skill_id)
         if skill is None:
             return {"ok": False, "error": "missing_skill", "id": skill_id}
         seen.add(skill_id)
@@ -424,6 +544,14 @@ def resolve_protocol(vault_or_root: Vault | Path | str, project: str) -> dict:
     for record in proj.imports:
         if record.version == "latest" and sync_latest(vault, record.pack):
             pulled = True
+    role_records = [
+        record
+        for role in _roles_in_play(vault, _role_ids_in_play(vault, proj))
+        for record in role.imports
+    ]
+    for record in role_records:
+        if record.version == "latest" and sync_latest(vault, record.pack):
+            pulled = True
     if pulled:
         vault = load_vault(vault.root)
         proj = vault.projects[key]
@@ -444,6 +572,10 @@ def resolve_protocol(vault_or_root: Vault | Path | str, project: str) -> dict:
     operators = load_operators(vault.root)
     obligation_core, obligation_on_demand = operators.obligations_for(key)
     prohibited = set(operators.prohibitions_for(key))
+
+    shelf = role_shelf(vault, _role_ids_in_play(vault, proj))
+    if "error" in shelf:
+        return shelf
 
     role_core = expand_role_field(vault, proj.roles, "core")
     if isinstance(role_core, dict):
@@ -484,7 +616,7 @@ def resolve_protocol(vault_or_root: Vault | Path | str, project: str) -> dict:
     for raw_id in global_roles:
         if raw_id in seen_core or _drop(raw_id, "core"):
             continue
-        found = _lookup_article(vault, raw_id)
+        found = _lookup_role_member(vault, raw_id, shelf)
         if isinstance(found, dict):
             return found
         core_items.append(_core_item(found))
@@ -500,7 +632,7 @@ def resolve_protocol(vault_or_root: Vault | Path | str, project: str) -> dict:
     for raw_id in first_wins(global_native, obligation_core, role_core):
         if raw_id in seen_core or _drop(raw_id, "core"):
             continue
-        found = _lookup_article(vault, raw_id)
+        found = _lookup_role_member(vault, raw_id, shelf)
         if isinstance(found, dict):
             return found
         core_items.append(_core_item(found))
@@ -540,7 +672,7 @@ def resolve_protocol(vault_or_root: Vault | Path | str, project: str) -> dict:
     for raw_id in first_wins(obligation_on_demand, role_on_demand):
         if raw_id in seen_core or _drop(raw_id, "on_demand"):
             continue
-        found = _lookup_article(vault, raw_id)
+        found = _lookup_role_member(vault, raw_id, shelf)
         if isinstance(found, dict):
             return found
         on_demand_items.append(_on_demand_item(found))
@@ -619,6 +751,10 @@ def resolve_protocol(vault_or_root: Vault | Path | str, project: str) -> dict:
         ]
     if excluded:
         result["excluded"] = excluded
+    # Native wins over a role's imported copy, which is right while an article
+    # is graduating and wrong once it has: the two drift. Say so every time.
+    if shelf["shadowed"]:
+        result["shadowed"] = shelf["shadowed"]
     return result
 
 

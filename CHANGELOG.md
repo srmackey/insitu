@@ -6,6 +6,15 @@ Insitu is pre-1.0. A minor bump may break callers, and breaking changes are call
 
 ## [Unreleased]
 
+### Added
+
+- A role can carry `imports:`, a list of `{pack, version}`. A role member with no native copy resolves from the first imported shelf pack that carries it, for articles and skills. An article can move from the vault into a pack, lose its native copy, and keep composing on every map that wears the role. `create_role` and `update_role` take `imports`.
+- `resolve_protocol` returns `shadowed` and `validate` reports `shadowed_role_member` when a native article or skill is also carried by a pack its role imports. Native wins.
+
+### Changed
+
+- A pack version a role imports counts as cited: seeding a newer version keeps it, `list_packs` and seed results name the maps wearing that role, and `remove_pack` refuses it with `pack_cited_by_role`.
+
 ## [0.29.0] - 2026-11-29
 
 ### Added
