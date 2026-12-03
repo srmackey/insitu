@@ -480,9 +480,10 @@ def create_role(
     core: list[str] | None = None,
     on_demand: list[str] | None = None,
     skills: list[str] | None = None,
+    imports: list[dict] | None = None,
     why: str | None = None,
 ) -> dict:
-    """Create a role file. The new role is on no project, so authoring is open to any chair. Optional why writes a provenance entry."""
+    """Create a role file. The new role is on no project, so authoring is open to any chair. imports is [{pack, version}]: a member with no native copy resolves from the first of those shelf packs that carries it. Optional why writes a provenance entry."""
     return _vault_gated(
         working_folder,
         kind="role",
@@ -496,6 +497,7 @@ def create_role(
             core=core,
             on_demand=on_demand,
             skills=skills,
+            imports=imports,
             why=why,
         ),
     )
@@ -513,11 +515,12 @@ def update_role(
     remove_on_demand: list[str] | None = None,
     add_skills: list[str] | None = None,
     remove_skills: list[str] | None = None,
+    imports: list[dict] | None = None,
     confirm: bool = False,
     expected: dict | None = None,
     why: str | None = None,
 ) -> dict:
-    """Update a role. Name/description write now. Member add/remove is preview unless confirm=true with the preview's expected. A role reaches every map that carries it, so this needs admin once another map does."""
+    """Update a role. Name/description write now. Member add/remove, and imports (replaces the role's [{pack, version}] list, [] clears), are preview unless confirm=true with the preview's expected. A role reaches every map that carries it, so this needs admin once another map does."""
     return _vault_gated(
         working_folder,
         kind="role",
@@ -534,6 +537,7 @@ def update_role(
             remove_on_demand=remove_on_demand,
             add_skills=add_skills,
             remove_skills=remove_skills,
+            imports=imports,
             confirm=confirm,
             expected=expected,
             why=why,

@@ -26,6 +26,7 @@ from insitu.resolve import (
     expand_role_field,
     expand_role_groups,
     first_wins,
+    role_shelf,
 )
 from insitu.store import (
     both_keys_present,
@@ -62,8 +63,10 @@ def _check_id_list(
     list_name: str,
     project: str | None = None,
     role: str | None = None,
+    shelf_ids: set[str] | None = None,
 ) -> None:
     seen: set[str] = set()
+    shelf_ids = shelf_ids or set()
     for raw_id in raw_ids:
         try:
             sid = validate_article_id(raw_id)
@@ -79,7 +82,7 @@ def _check_id_list(
                 issue["role"] = role
             issues.append(issue)
             continue
-        if sid not in vault.articles:
+        if sid not in vault.articles and sid not in shelf_ids:
             issue = {
                 "kind": "missing_article",
                 "id": sid,
@@ -178,6 +181,20 @@ def _collect_issues(vault: Vault) -> list[dict]:
                 )
     _collect_class_issues(issues, vault)
     for rid, role in sorted(vault.roles.items()):
+        shelf = role_shelf(vault, [rid])
+        if "error" in shelf:
+            issues.append(
+                {
+                    "kind": shelf["error"],
+                    "role": rid,
+                    "pack": shelf.get("pack"),
+                    "version": shelf.get("version"),
+                    "list": "imports",
+                }
+            )
+            shelf_ids: set[str] = set()
+        else:
+            shelf_ids = set(shelf["articles"])
         for list_name in ("core", "on_demand"):
             _check_id_list(
                 issues,
@@ -185,6 +202,7 @@ def _collect_issues(vault: Vault) -> list[dict]:
                 vault=vault,
                 list_name=list_name,
                 role=rid,
+                shelf_ids=shelf_ids,
             )
 
     for key, proj in sorted(vault.projects.items(), key=lambda kv: (kv[0] != GLOBAL_PROJECT, kv[0])):
@@ -340,7 +358,23 @@ def _collect_findings(vault: Vault) -> dict:
         "legacy_available_key": _legacy_available_findings(vault),
         "global_skills_not_inherited": global_skills_not_inherited,
         "skill_missing_skill_md": _skill_missing_skill_md(vault),
+        "shadowed_role_member": _shadowed_role_members(vault),
     }
+
+
+def _shadowed_role_members(vault: Vault) -> list[dict]:
+    """Native copies of members a role also imports from a shelf pack.
+
+    Native wins, so nothing breaks. But the two copies drift, and once the
+    pack is the home the native one is the copy to delete.
+    """
+    found: list[dict] = []
+    for rid in sorted(vault.roles):
+        shelf = role_shelf(vault, [rid])
+        if "error" in shelf:
+            continue
+        found.extend(shelf["shadowed"])
+    return found
 
 
 def _collect_class_issues(issues: list[dict], vault: Vault) -> None:
@@ -502,6 +536,8 @@ def _collect_skill_catalog_issues(issues: list[dict], vault: Vault) -> None:
 
 def _collect_role_skills_issues(issues: list[dict], vault: Vault) -> None:
     for rid, role in sorted(vault.roles.items()):
+        shelf = role_shelf(vault, [rid])
+        shelf_skills = set() if "error" in shelf else set(shelf["skills"])
         seen: set[str] = set()
         for raw_id in role.skills:
             try:
@@ -516,7 +552,7 @@ def _collect_role_skills_issues(issues: list[dict], vault: Vault) -> None:
                     }
                 )
                 continue
-            if sid not in vault.skills:
+            if sid not in vault.skills and sid not in shelf_skills:
                 issues.append(
                     {
                         "kind": "missing_skill",

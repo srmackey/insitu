@@ -129,6 +129,21 @@ def record_member_ids(record: ImportRecord, pack: PackVersion, field: str) -> li
     return list(record.articles or [])
 
 
+def roles_citing(vault: Vault, pack_id: str, versions: set[str]) -> list[str]:
+    """Native roles whose `imports:` resolves to one of these pack versions."""
+    newest = newest_version(list(vault.library.get(pack_id, {})))
+    found: list[str] = []
+    for rid, role in sorted(vault.roles.items()):
+        for record in role.imports:
+            if record.pack != pack_id:
+                continue
+            resolved = newest if record.version == "latest" else record.version
+            if resolved in versions:
+                found.append(rid)
+                break
+    return found
+
+
 def consumers_of(vault: Vault, pack_id: str, version: str) -> list[dict[str, Any]]:
     """Every map composing this pack version, and at what grain.
 
@@ -157,6 +172,12 @@ def consumers_of(vault: Vault, pack_id: str, version: str) -> list[dict[str, Any
                         "articles": record.article_members(),
                     }
                 )
+    # A role that imports this version reaches every map wearing it, with no
+    # import record on those maps for the loop above to find.
+    for rid in roles_citing(vault, pack_id, {version}):
+        for key, proj in vault.projects.items():
+            if rid in proj.roles:
+                used_by.append({"project": key, "kind": "role", "role": rid})
     return used_by
 
 
@@ -180,6 +201,8 @@ def _unreferenced_siblings(vault: Vault, pack_id: str, keep: str) -> list[str]:
         if ver == keep:
             continue
         if consumers_of(vault, pack_id, ver):
+            continue
+        if roles_citing(vault, pack_id, {ver}):
             continue
         dropped.append(ver)
     dropped.sort(key=version_sort_key)
@@ -279,6 +302,14 @@ def cited_versions(vault: Vault) -> set[tuple[str, str]]:
     cited: set[tuple[str, str]] = set()
     for proj in vault.projects.values():
         for record in proj.imports:
+            if record.version == "latest":
+                newest = newest_version(list(vault.library.get(record.pack, {})))
+                if newest is not None:
+                    cited.add((record.pack, newest))
+                continue
+            cited.add((record.pack, record.version))
+    for role in vault.roles.values():
+        for record in role.imports:
             if record.version == "latest":
                 newest = newest_version(list(vault.library.get(record.pack, {})))
                 if newest is not None:
@@ -1218,6 +1249,18 @@ def remove_pack(
             return {"ok": False, "error": "not_found", "pack": pack_id, "version": requested}
     else:
         versions = list(on_disk)
+    citing_roles = roles_citing(vault, pack_id, set(versions))
+    if citing_roles:
+        # A map's import record can be dropped with the pack. A role's cannot
+        # without changing what every wearer composes, so that edit is the
+        # operator's, made on the role first.
+        return {
+            "ok": False,
+            "error": "pack_cited_by_role",
+            "pack": pack_id,
+            "versions": list(versions),
+            "roles": citing_roles,
+        }
     projects = _projects_using(vault, pack_id, set(versions))
     plan = {
         "ok": True,
