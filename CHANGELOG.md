@@ -6,6 +6,8 @@ Insitu is pre-1.0. A minor bump may break callers, and breaking changes are call
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-03
+
 ### Fixed
 
 - `delete_article` and `delete_skill` no longer strip a member from a role whose `imports:` carry it. Deleting the native copy is how a member graduates to the shelf, so those roles keep the id and the preview names them under `from_shelf`. Roles that would be left without a copy are still stripped.

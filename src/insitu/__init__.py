@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "0.31.0"
+__version__ = "0.31.1"
 
 from insitu.catalog import (
     get_project,
