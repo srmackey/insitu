@@ -6,6 +6,8 @@ Insitu is pre-1.0. A minor bump may break callers, and breaking changes are call
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-03
+
 ### Added
 
 - A confirmed refresh that changes a shelf version's bytes, through `harvest_provisions` or `fetch_pack`, marks that version `dev: true` in `library/lock.yaml`. The refresh result carries `dev` and a note to bump the provisions version at the next release; `get_pack` and `list_packs` show `dev` on the version. Only a new version clears it.
