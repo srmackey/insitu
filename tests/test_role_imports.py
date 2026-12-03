@@ -170,3 +170,52 @@ def test_role_import_of_a_version_not_on_the_shelf_is_refused(tmp_path: Path) ->
     )
     assert result["ok"] is False
     assert result["error"] == "version_missing"
+
+
+def test_deleting_a_graduated_native_copy_keeps_the_role_member(tmp_path: Path) -> None:
+    from insitu.mutate import delete_article
+
+    vault, _repo = _shelf(tmp_path)
+    write_article(vault, "methodology/dock-rule", "The native wording.")
+    write_role(vault, "dockhand", core=["methodology/dock-rule"], extra={"imports": KIT})
+    write_role(vault, "deckhand", core=["methodology/dock-rule"])
+    write_project(vault, "alpha", roles=["dockhand"], include_global=False)
+
+    plan = delete_article(vault, "methodology/dock-rule", why="graduated")
+    assert plan["expected"]["roles"] == ["deckhand"]
+    assert plan["from_shelf"] == [
+        {"role": "dockhand", "pack": "harbor-kit", "version": "0.1.0"}
+    ]
+    done = delete_article(
+        vault, "methodology/dock-rule", why="graduated", confirm=True, expected=plan["expected"]
+    )
+    assert done["written"] is True
+
+    kept = yaml.safe_load((vault / "roles" / "dockhand.yaml").read_text(encoding="utf-8"))
+    stripped = yaml.safe_load((vault / "roles" / "deckhand.yaml").read_text(encoding="utf-8"))
+    assert kept["core"] == ["methodology/dock-rule"]
+    assert stripped["core"] == []
+    result = resolve_protocol(vault, "alpha")
+    assert result["ok"] is True
+    assert "The native wording." not in _core(result)["methodology/dock-rule"]
+    assert "shadowed" not in result
+
+
+def test_deleting_a_graduated_native_skill_keeps_the_role_skill(tmp_path: Path) -> None:
+    from helpers import write_skill
+
+    from insitu.mutate import delete_skill
+
+    vault, _repo = _shelf(tmp_path)
+    write_skill(vault, "close-hatch", "# close-hatch\n")
+    write_role(vault, "dockhand", core=[], skills=["close-hatch"], extra={"imports": KIT})
+    write_project(vault, "alpha", roles=["dockhand"], include_global=False)
+
+    plan = delete_skill(vault, "close-hatch")
+    assert plan["expected"]["roles"] == []
+    assert plan["from_shelf"][0]["role"] == "dockhand"
+    delete_skill(vault, "close-hatch", confirm=True, expected=plan["expected"])
+    kept = yaml.safe_load((vault / "roles" / "dockhand.yaml").read_text(encoding="utf-8"))
+    assert kept["skills"] == ["close-hatch"]
+    skills = iter_composed_skills(load_vault(vault), load_vault(vault).projects["alpha"])
+    assert [skill.id for skill in skills] == ["close-hatch"]
