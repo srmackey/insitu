@@ -6,6 +6,8 @@ Insitu is pre-1.0. A minor bump may break callers, and breaking changes are call
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-03
+
 ### Added
 
 - A role can carry `imports:`, a list of `{pack, version}`. A role member with no native copy resolves from the first imported shelf pack that carries it, for articles and skills. An article can move from the vault into a pack, lose its native copy, and keep composing on every map that wears the role. `create_role` and `update_role` take `imports`.
