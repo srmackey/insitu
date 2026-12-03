@@ -55,8 +55,8 @@ Create refuses when the object already exists, so a repeat is not a no-op. Delet
 | `uninstall_skill` | Write | Drop this pack skill from this map's import record. Shelf unchanged. |
 | `harvest_provisions` | Write | On install or update of a product checkout: if provisions/pack.yaml is present, seed that public contract onto the shelf. No map change. A confirmed refresh that changes bytes marks the version dev until a new version lands. |
 | `fetch_pack` | Write | Admin: seed library/<id>/<version>/ from a local path or a configured repo. No map change. Confirm if refreshing changed bytes; that refresh marks the version dev. |
-| `delete_skill` | Delete | Delete a skill. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this skill. |
-| `delete_article` | Delete | Delete an article. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this article. |
+| `delete_skill` | Delete | Delete a skill. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this skill. A role whose imports carry the skill keeps it (from_shelf). |
+| `delete_article` | Delete | Delete an article. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this article. A role whose imports carry the article keeps it (from_shelf). |
 | `delete_role` | Delete | Delete a role. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this role. |
 | `delete_project` | Delete | Delete a project directory. Preview unless confirm=true with the preview's expected. Cannot delete _global. Do not call unless the user explicitly asked to delete this project. |
 | `remove_pack` | Delete | Admin: preview then confirm. Remove a shelf version (or all versions of an id). |

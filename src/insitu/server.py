@@ -407,7 +407,7 @@ def delete_skill(
     expected: dict | None = None,
     why: str | None = None,
 ) -> dict:
-    """Delete a skill. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this skill."""
+    """Delete a skill. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this skill. A role whose imports carry the skill keeps it, listed under from_shelf."""
     return _vault_gated(
         working_folder,
         kind="skill",
@@ -459,7 +459,7 @@ def delete_article(
     confirm: bool = False,
     expected: dict | None = None,
 ) -> dict:
-    """Delete an article. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this article. Findings are not a reason to delete."""
+    """Delete an article. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this article. Findings are not a reason to delete. A role whose imports carry the article keeps it, listed under from_shelf."""
     return _vault_gated(
         working_folder,
         kind="article",

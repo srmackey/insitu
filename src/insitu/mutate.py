@@ -660,11 +660,43 @@ def unlink_skill(vault_or_root: Path | str, project: str, skill_id: str) -> dict
     return result
 
 
+def _role_carrier(vault, role, member_id: str, kind: str) -> dict | None:
+    """The pack in this role's `imports:` that carries the member, if any.
+
+    Deleting the native copy of a member the role imports is how an article or
+    skill graduates: the role keeps naming it and resolves it from the shelf.
+    """
+    if not role.imports:
+        return None
+    packs = role_import_packs(vault, role)
+    if isinstance(packs, dict):
+        return None
+    for pack in packs:
+        held = pack.articles if kind == "article" else pack.skills
+        if member_id in held:
+            return {"role": role.id, "pack": pack.pack_id, "version": pack.version}
+    return None
+
+
+def _split_graduated(vault, role_ids: list[str], member_id: str, kind: str) -> tuple[list[str], list[dict]]:
+    """Roles to strip the member from, and roles that keep it from the shelf."""
+    strip: list[str] = []
+    kept: list[dict] = []
+    for rid in role_ids:
+        carrier = _role_carrier(vault, vault.roles[rid], member_id, kind)
+        if carrier is None:
+            strip.append(rid)
+        else:
+            kept.append(carrier)
+    return strip, kept
+
+
 def _skill_delete_plan(vault, sid: str) -> dict:
     skill = vault.skills[sid]
     role_ids = [
         rid for rid, role in sorted(vault.roles.items()) if sid in role.skills
     ]
+    strip, from_shelf = _split_graduated(vault, role_ids, sid, "skill")
     direct = _projects_listing_skill(vault, sid)
     via_role: list[str] = []
     for key in project_keys(vault):
@@ -677,16 +709,19 @@ def _skill_delete_plan(vault, sid: str) -> dict:
                 via_role.append(key)
                 break
     affects = [key for key in project_keys(vault) if key in set(direct) | set(via_role)]
-    return {
+    plan = {
         "id": sid,
         "name": skill.name,
         "size": size_fields(skill.content),
         "projects": direct,
         "via_role_projects": via_role,
         "roles": role_ids,
-        "expected": {"roles": list(role_ids), "projects": list(direct)},
+        "expected": {"roles": strip, "projects": list(direct)},
         "affects_projects": affects,
     }
+    if from_shelf:
+        plan["from_shelf"] = from_shelf
+    return plan
 
 
 def delete_skill(
@@ -752,6 +787,7 @@ def _article_delete_plan(vault, sid: str) -> dict:
             listed = True
         if listed:
             role_ids.append(rid)
+    strip, from_shelf = _split_graduated(vault, role_ids, sid, "article")
     direct: list[str] = []
     via_role: list[str] = []
     for key in project_keys(vault):
@@ -765,16 +801,19 @@ def _article_delete_plan(vault, sid: str) -> dict:
                 via_role.append(key)
                 break
     affects_set = set(direct) | set(via_role)
-    return {
+    plan = {
         "id": sid,
         "title": article.title,
         "size": size_fields(article.content),
         "roles": {"core": role_core, "on_demand": role_on_demand},
         "direct_projects": direct,
         "via_role_projects": via_role,
-        "expected": {"roles": list(role_ids), "projects": list(direct)},
+        "expected": {"roles": strip, "projects": list(direct)},
         "affects_projects": [key for key in project_keys(vault) if key in affects_set],
     }
+    if from_shelf:
+        plan["from_shelf"] = from_shelf
+    return plan
 
 
 def delete_article(

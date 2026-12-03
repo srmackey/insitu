@@ -186,7 +186,7 @@ skills:                           # optional; omit when empty
 - A role must not list another role. No nesting.
 - Unknown extra fields are ignored on load, though `validate` may warn.
 
-**Members from the shelf.** A role may carry `imports:`, a list of `{pack, version}` records in the same shape a map uses, with `latest` floating the same way. A member with no native copy resolves from the first listed pack that carries it, for articles and skills alike. A member with a native copy resolves natively, and when an imported pack also carries it, `resolve_protocol` returns it under `shadowed` and `validate` reports it as `shadowed_role_member`. That is how an article written in this vault moves into a pack: the role imports the pack, the native copy is deleted, and every map wearing the role composes the same id from the shelf without a map edit.
+**Members from the shelf.** A role may carry `imports:`, a list of `{pack, version}` records in the same shape a map uses, with `latest` floating the same way. A member with no native copy resolves from the first listed pack that carries it, for articles and skills alike. A member with a native copy resolves natively, and when an imported pack also carries it, `resolve_protocol` returns it under `shadowed` and `validate` reports it as `shadowed_role_member`. That is how an article written in this vault moves into a pack: the role imports the pack, the native copy is deleted, and every map wearing the role composes the same id from the shelf without a map edit. `delete_article` and `delete_skill` keep the member on any role whose imports carry it, name those roles under `from_shelf`, and strip it only from roles that would be left without a copy.
 
 ```yaml
 # roles/clerk.yaml
