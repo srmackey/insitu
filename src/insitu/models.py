@@ -87,6 +87,9 @@ class PackVersion:
     role: Role | None
     pack_yaml: dict[str, Any] = field(default_factory=dict)
     skills: dict[str, Skill] = field(default_factory=dict)
+    # A refresh changed these bytes after the version first landed on the
+    # shelf, so they may no longer match what that version was released as.
+    dev: bool = False
 
 
 @dataclass

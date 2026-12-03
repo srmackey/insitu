@@ -17,7 +17,7 @@ from insitu.identity import (
     validate_skill_id,
     validate_article_id,
 )
-from insitu.library import cited_versions
+from insitu.library import cited_versions, consumers_of, version_sort_key
 from insitu.models import Role, Vault
 from insitu.operators import load_operators
 from insitu.resolve import (
@@ -359,7 +359,27 @@ def _collect_findings(vault: Vault) -> dict:
         "global_skills_not_inherited": global_skills_not_inherited,
         "skill_missing_skill_md": _skill_missing_skill_md(vault),
         "shadowed_role_member": _shadowed_role_members(vault),
+        "unreleased_pack": _unreleased_packs(vault),
     }
+
+
+def _unreleased_packs(vault: Vault) -> list[dict]:
+    """Shelf versions a refresh changed after they first landed.
+
+    Chairs compose them, but nothing says the bytes match a release. The
+    product's next release bumps the provisions version, and harvesting
+    that version clears the mark.
+    """
+    found: list[dict] = []
+    for pack_id in sorted(vault.library):
+        for version in sorted(vault.library[pack_id], key=version_sort_key):
+            if not vault.library[pack_id][version].dev:
+                continue
+            projects = sorted(
+                {row["project"] for row in consumers_of(vault, pack_id, version)}
+            )
+            found.append({"pack": pack_id, "version": version, "used_by": projects})
+    return found
 
 
 def _shadowed_role_members(vault: Vault) -> list[dict]:

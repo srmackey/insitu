@@ -826,7 +826,7 @@ def harvest_provisions(
     confirm: bool = False,
     expected: dict | None = None,
 ) -> dict:
-    """On install or update of a product checkout: if provisions/pack.yaml is present, seed that public contract onto the shelf. No map change. Skip when the yaml is absent or the provision version is already on the shelf unchanged. Confirm if refreshing changed bytes. Returns used_by, first_harvest, and removed. Generic trigger: not a sibling updater name."""
+    """On install or update of a product checkout: if provisions/pack.yaml is present, seed that public contract onto the shelf. No map change. Skip when the yaml is absent or the provision version is already on the shelf unchanged. Confirm if refreshing changed bytes; that refresh marks the version dev until a new version lands. Returns used_by, first_harvest, removed, and dev with a note when the version is marked. Generic trigger: not a sibling updater name."""
     return harvest_provisions_fn(
         current_vault(),
         working_folder,
@@ -844,7 +844,7 @@ def fetch_pack(
     confirm: bool = False,
     expected: dict | None = None,
 ) -> dict:
-    """Admin: seed library/<id>/<version>/. No map change. Confirm if refreshing changed bytes. Returns used_by, the maps that compose this version now, since a latest pin moves them the moment it is seeded. Also returns removed: other on-shelf versions of this pack that nothing points at after the seed, which this call drops."""
+    """Admin: seed library/<id>/<version>/. No map change. Confirm if refreshing changed bytes; that refresh marks the version dev. Returns used_by, the maps that compose this version now, since a latest pin moves them the moment it is seeded. Also returns removed: other on-shelf versions of this pack that nothing points at after the seed, which this call drops."""
     return fetch_pack_fn(
         current_vault(),
         pack,

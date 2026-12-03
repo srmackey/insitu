@@ -327,11 +327,14 @@ def _load_pack_version(
         if isinstance(loaded, dict):
             pack_yaml = loaded
     source = None
+    dev = False
     pack_lock = lock.get(pack_id) or {}
     if isinstance(pack_lock, dict):
         row = pack_lock.get(version) or {}
         if isinstance(row, dict) and row.get("source"):
             source = str(row["source"])
+        if isinstance(row, dict):
+            dev = row.get("dev") is True
     return PackVersion(
         pack_id=pack_id,
         version=version,
@@ -341,6 +344,7 @@ def _load_pack_version(
         role=_load_pack_role(pack_id, version_root),
         pack_yaml=pack_yaml,
         skills=_load_skills(version_root),
+        dev=dev,
     )
 
 

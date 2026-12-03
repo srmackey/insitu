@@ -24,6 +24,7 @@ from insitu.library import (
     _set_lock_source,
     _write_lock,
     copy_pack_interior,
+    refresh_marks_dev,
 )
 from insitu.models import Vault
 from insitu.store import load_vault
@@ -201,9 +202,10 @@ def harvest_provisions(
             if gated is not None:
                 return gated
         existed = dest.is_dir()
+        dev = refresh_marks_dev(vault, pack_id, version, staged, dest)
         copy_pack_interior(staged, dest)
         lock = dict(vault.lock)
-        _set_lock_source(lock, pack_id, version, "harvest")
+        _set_lock_source(lock, pack_id, version, "harvest", dev=dev)
         _write_lock(vault.root, lock)
         vault = load_vault(vault.root)
         result = _after_fetch(
