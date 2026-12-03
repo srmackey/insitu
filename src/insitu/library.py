@@ -253,6 +253,10 @@ def _after_fetch(
     }
     if source is not None:
         result["source"] = source
+    shelf = vault.library.get(pack_id, {}).get(version)
+    if shelf is not None and shelf.dev:
+        result["dev"] = True
+        result["dev_note"] = DEV_NOTE
     return result
 
 
@@ -343,12 +347,38 @@ def _write_lock(vault_root: Path, lock: dict[str, Any]) -> None:
     )
 
 
-def _set_lock_source(lock: dict[str, Any], pack_id: str, version: str, source: str) -> None:
+DEV_NOTE = (
+    "This version changed on the shelf after it first landed, so it may not match "
+    "what was released as this version. Bump the provisions version at the next release."
+)
+
+
+def _set_lock_source(
+    lock: dict[str, Any], pack_id: str, version: str, source: str, *, dev: bool = False
+) -> None:
     pack_lock = lock.get(pack_id)
     if not isinstance(pack_lock, dict):
         pack_lock = {}
         lock[pack_id] = pack_lock
-    pack_lock[version] = {"source": source}
+    row: dict[str, Any] = {"source": source}
+    if dev:
+        row["dev"] = True
+    pack_lock[version] = row
+
+
+def refresh_marks_dev(vault: Vault, pack_id: str, version: str, src: Path, dest: Path) -> bool:
+    """Whether a refresh of an existing shelf version leaves it marked dev.
+
+    It does when the refresh changes the bytes, and stays marked when an
+    earlier refresh already did. Only a new version clears the mark, because
+    a new version is a fresh copy.
+    """
+    if not dest.is_dir():
+        return False
+    existing = vault.library.get(pack_id, {}).get(version)
+    if existing is not None and existing.dev:
+        return True
+    return _bytes_would_change(src, dest)
 
 
 def _drop_lock_version(lock: dict[str, Any], pack_id: str, version: str) -> None:
@@ -433,9 +463,10 @@ def pull_pack_version(
         return found
     src, source_name = found
     dest = vault.root / "library" / pack_id / version
+    dev = refresh_marks_dev(vault, pack_id, version, src, dest)
     copy_pack_interior(src, dest)
     lock = dict(vault.lock)
-    _set_lock_source(lock, pack_id, version, source_name)
+    _set_lock_source(lock, pack_id, version, source_name, dev=dev)
     _write_lock(vault.root, lock)
     return {
         "ok": True,
@@ -1316,14 +1347,15 @@ def list_packs(vault_or_root: Path | str | Vault) -> dict:
         versions = []
         for version in sorted(vault.library[pack_id], key=version_sort_key):
             pack = vault.library[pack_id][version]
-            versions.append(
-                {
-                    "version": version,
-                    "source": pack.source,
-                    "used_by": consumers_of(vault, pack_id, version),
-                    "unreferenced": (pack_id, version) not in cited,
-                }
-            )
+            row = {
+                "version": version,
+                "source": pack.source,
+                "used_by": consumers_of(vault, pack_id, version),
+                "unreferenced": (pack_id, version) not in cited,
+            }
+            if pack.dev:
+                row["dev"] = True
+            versions.append(row)
         packs.append({"id": pack_id, "versions": versions})
     return {"ok": True, "packs": packs}
 

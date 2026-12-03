@@ -29,8 +29,8 @@ Create refuses when the object already exists, so a repeat is not a no-op. Delet
 | `where_used_skill` | Read | List project maps and role files that include this skill. |
 | `operators` | Read | Inspect: the classes each project holds, what each class imposes and forbids, the registered admins, and the default class. |
 | `where_used` | Read | List every project map and role file that references an article. |
-| `list_packs` | Read | Shelf inventory: pack ids, versions, which maps use which, unreferenced versions. |
-| `get_pack` | Read | One pack id: versions on disk, members, and which maps pin it. |
+| `list_packs` | Read | Shelf inventory: pack ids, versions, which maps use which, unreferenced versions, and dev for a version a refresh changed. |
+| `get_pack` | Read | One pack id: versions on disk, members, which maps pin it, and dev for a version a refresh changed. |
 | `create_article` | Create | Create an article and append a why-log entry. Does not link it to a project. Returns the files written. Authoring is open to any chair. |
 | `create_skill` | Create | Create skills/<id>/SKILL.md. Does not auto-link. Optional why writes provenance/skills/<id>.md. |
 | `create_role` | Create | Create a role file. The new role is on no project, so authoring is open to any chair. imports is [{pack, version}]: a member with no native copy resolves from the first of those shelf packs that carries it. Optional why writes a provenance entry. |
@@ -53,8 +53,8 @@ Create refuses when the object already exists, so a repeat is not a no-op. Delet
 | `uninstall_article` | Write | Drop this article from this map's import record. Shelf unchanged. |
 | `install_skill` | Write | This project uses one skill from a pack version. Pull onto the shelf if needed. Does not copy into native skills/. |
 | `uninstall_skill` | Write | Drop this pack skill from this map's import record. Shelf unchanged. |
-| `harvest_provisions` | Write | On install or update of a product checkout: if provisions/pack.yaml is present, seed that public contract onto the shelf. No map change. |
-| `fetch_pack` | Write | Admin: seed library/<id>/<version>/ from a local path or a configured repo. No map change. Confirm if refreshing changed bytes. |
+| `harvest_provisions` | Write | On install or update of a product checkout: if provisions/pack.yaml is present, seed that public contract onto the shelf. No map change. A confirmed refresh that changes bytes marks the version dev until a new version lands. |
+| `fetch_pack` | Write | Admin: seed library/<id>/<version>/ from a local path or a configured repo. No map change. Confirm if refreshing changed bytes; that refresh marks the version dev. |
 | `delete_skill` | Delete | Delete a skill. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this skill. |
 | `delete_article` | Delete | Delete an article. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this article. |
 | `delete_role` | Delete | Delete a role. Preview unless confirm=true with the preview's expected. Do not call unless the user explicitly asked to delete this role. |
