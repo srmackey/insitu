@@ -6,6 +6,8 @@ Insitu is pre-1.0. A minor bump may break callers, and breaking changes are call
 
 ## [Unreleased]
 
+## [0.31.2] - 2026-12-06
+
 ### Fixed
 
 - The Cursor router template names the nexus project key, matching the other three. When `INSITU_ROOT` points at a folder with `nexus.md`, the key is the address from that file.
