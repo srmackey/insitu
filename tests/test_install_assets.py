@@ -60,6 +60,16 @@ def test_routers_mention_generated_skill_dirs() -> None:
         assert "\u2013" not in text
 
 
+def test_routers_name_the_nexus_key() -> None:
+    sentence = (
+        "When `INSITU_ROOT` points at a folder with `nexus.md`, the key is the "
+        "address from that file (`nexus` or `nexus/node`); a unique basename still resolves."
+    )
+    for name in ("cursor.mdc", "claude.md", "grok.md", "antigravity.md"):
+        text = (ROUTERS / name).read_text(encoding="utf-8")
+        assert sentence in text
+
+
 def test_routers_two_layer_bootstrap() -> None:
     expected_host = {
         "cursor.mdc": "platform/cursor",

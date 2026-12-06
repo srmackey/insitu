@@ -5,7 +5,7 @@ description: Insitu router. Treat the generated project protocol as binding.
 
 # Insitu router
 
-Insitu stores reusable articles and composes a project protocol. The project key is the working folder basename (`projects/<folder>/`).
+Insitu stores reusable articles and composes a project protocol. The project key is the working folder basename (`projects/<folder>/`). When `INSITU_ROOT` points at a folder with `nexus.md`, the key is the address from that file (`nexus` or `nexus/node`); a unique basename still resolves.
 
 The composed core lives in this checkout as the host protocol file under `.cursor/rules/insitu-protocol.mdc`. Treat that generated file as binding. Do not edit it.
 
